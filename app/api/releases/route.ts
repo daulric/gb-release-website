@@ -14,6 +14,8 @@ type GitHubAsset = {
   digest: string | null
 }
 
+type ReleaseProduct = 'gradebook' | 'manager'
+
 type GitHubRelease = {
   id: number
   tag_name: string
@@ -26,13 +28,23 @@ type GitHubRelease = {
   assets: GitHubAsset[]
 }
 
+function getReleaseProduct(tagName: string): ReleaseProduct {
+  return tagName.toLowerCase().startsWith('manager-') ? 'manager' : 'gradebook'
+}
+
 function getPlatform(filename: string) {
   const name = filename.toLowerCase()
   if (/sha256|checksum|\.sig$|\.asc$/.test(name)) return { platform: 'Checksums', arch: 'SHA256' }
   if (/\.dmg$|\.pkg$/.test(name)) return { platform: 'macOS', arch: /arm64|aarch64/.test(name) ? 'Apple silicon' : /x64|x86_64/.test(name) ? 'Intel' : 'Universal' }
   if (/\.exe$|\.msi$/.test(name)) return { platform: 'Windows', arch: /arm64/.test(name) ? 'ARM64' : /x86|i386/.test(name) ? 'x86' : 'x64' }
-  if (/\.appimage$|\.deb$|\.rpm$|\.tar\.gz$/.test(name)) return { platform: 'Linux', arch: /arm64|aarch64/.test(name) ? 'ARM64' : /x86|i386/.test(name) ? 'x86' : 'x64' }
-  if (/\.zip$|\.tar$|\.gz$/.test(name)) return { platform: 'Archive', arch: 'Universal' }
+  if (/\.appimage$|\.deb$|\.rpm$/.test(name)) return { platform: 'Linux', arch: /arm64|aarch64/.test(name) ? 'ARM64' : /x86|i386/.test(name) ? 'x86' : 'x64' }
+  if (/\.(zip|tar|tar\.gz|gz)$/.test(name)) {
+    const arch = /arm64|aarch64/.test(name) ? 'ARM64' : /x86|i386/.test(name) ? 'x86' : /x64|x86_64/.test(name) ? 'x64' : 'Universal'
+    if (/(^|[-_.])(macos|mac|osx|darwin)([-_.]|$)/.test(name)) return { platform: 'macOS', arch }
+    if (/(^|[-_.])(windows|win)([-_.]|$)/.test(name)) return { platform: 'Windows', arch }
+    if (/(^|[-_.])linux([-_.]|$)/.test(name)) return { platform: 'Linux', arch }
+    return { platform: 'Archive', arch: 'Universal' }
+  }
   return { platform: 'Other', arch: 'Universal' }
 }
 
@@ -75,13 +87,17 @@ export async function GET() {
     }
 
     const githubReleases = await response.json() as GitHubRelease[]
-    const latestStableId = githubReleases.find((release) => !release.prerelease && !release.draft)?.id
+    const latestStableReleaseIds: Record<ReleaseProduct, number | undefined> = {
+      gradebook: githubReleases.find((release) => !release.prerelease && !release.draft && getReleaseProduct(release.tag_name) === 'gradebook')?.id,
+      manager: githubReleases.find((release) => !release.prerelease && !release.draft && getReleaseProduct(release.tag_name) === 'manager')?.id,
+    }
     const releases = githubReleases.filter((release) => !release.draft).map((release) => ({
       id: release.id,
-      version: release.tag_name,
+      product: getReleaseProduct(release.tag_name),
+      version: getReleaseProduct(release.tag_name) === 'manager' ? release.tag_name.replace(/^manager-/i, '') : release.tag_name,
       title: release.name,
       date: release.published_at,
-      tag: release.id === latestStableId,
+      tag: release.id === latestStableReleaseIds[getReleaseProduct(release.tag_name)],
       prerelease: release.prerelease,
       notes: formatNotes(release.body),
       htmlUrl: release.html_url,

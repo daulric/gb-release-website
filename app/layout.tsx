@@ -3,8 +3,8 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'Gradebook Downloads',
-  description: 'Browse and download the latest packages and checksums from daulric-dev/gb releases on GitHub.',
+  title: 'Gradebook Releases',
+  description: 'Browse Gradebook app releases and portable desktop builds for Gradebook Manager from GitHub.',
   generator: 'daulric.dev',
   icons: {
     icon: '/logo.png',
